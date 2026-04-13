@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#FF5C00" />
+  <meta name="description" content="Trouve les rassemblements automobiles près de chez toi" />
+  <title>Car Meet Radar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0a; --surf: #111111; --card: #181818;
+      --border: #2a2a2a; --orange: #FF5C00; --text: #f0f0f0; --muted: #888;
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; }
+
+```
+/* AUTH */
+#auth-page {
+  min-height: 100vh; display: flex; align-items: center;
+  justify-content: center; padding: 20px;
+}
+.auth-card {
+  background: var(--surf); border: 1px solid var(--border);
+  border-radius: 16px; padding: 36px 32px; width: 100%; max-width: 420px;
+}
+.logo {
+  font-family: 'Bebas Neue', sans-serif; font-size: 30px;
+  letter-spacing: 3px; display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+}
+.logo-dot {
+  width: 10px; height: 10px; background: var(--orange);
+  border-radius: 50%; animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.4)} }
+.auth-sub { color: var(--muted); font-size: 13px; margin-bottom: 28px; }
+.auth-tabs { display: flex; gap: 8px; margin-bottom: 24px; }
+.auth-tab {
+  flex: 1; padding: 9px; border-radius: 8px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted); cursor: pointer;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; transition: all .15s;
+}
+.auth-tab.active { background: var(--orange); color: #fff; border-color: var(--orange); }
+.field { margin-bottom: 16px; }
+.field label {
+  display: block; font-size: 11px; font-weight: 600; letter-spacing: .5px;
+  color: var(--muted); text-transform: uppercase; margin-bottom: 7px;
+}
+.field input, .field select, .field textarea {
+  width: 100%; padding: 10px 14px; background: var(--card);
+  border: 1px solid var(--border); border-radius: 8px; color: var(--text);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; outline: none; transition: border-color .18s;
+}
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--orange); }
+.field textarea { resize: vertical; min-height: 80px; }
+.field select option { background: var(--card); }
+.msg-error {
+  background: rgba(255,80,80,.1); border: 1px solid rgba(255,80,80,.3);
+  color: #ff6b6b; padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px;
+}
+.msg-success {
+  background: rgba(0,200,100,.1); border: 1px solid rgba(0,200,100,.3);
+  color: #4ade80; padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 16px;
+}
+.btn-primary {
+  width: 100%; padding: 12px; background: var(--orange); color: #fff;
+  border: none; border-radius: 8px; font-family: 'DM Sans', sans-serif;
+  font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s;
+}
+.btn-primary:hover { background: #ff7a2e; }
+.btn-primary:disabled { opacity: .7; cursor: not-allowed; }
+
+/* APP */
+#app-page { display: none; flex-direction: column; height: 100vh; }
+header {
+  padding: 13px 22px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surf); position: sticky; top: 0; z-index: 500;
+}
+.header-logo { font-family: 'Bebas Neue', sans-serif; font-size: 24px; letter-spacing: 3px; display: flex; align-items: center; gap: 10px; }
+.header-right { display: flex; align-items: center; gap: 10px; }
+.user-email { font-size: 11px; color: var(--muted); }
+.btn-ghost {
+  padding: 7px 13px; background: transparent; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 8px;
+  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: all .15s;
+}
+.btn-ghost:hover { border-color: var(--orange); color: var(--orange); }
+
+.main { display: flex; flex: 1; overflow: hidden; height: calc(100vh - 57px); }
+
+/* SIDEBAR */
+.sidebar {
+  width: 340px; min-width: 340px; background: var(--surf);
+  border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden;
+}
+.sidebar-top { padding: 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.loc-bar {
+  display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+  background: var(--card); border-radius: 8px; border: 1px solid var(--border); cursor: pointer; transition: border-color .18s;
+}
+.loc-bar:hover { border-color: var(--orange); }
+.loc-text { font-size: 12px; color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loc-change { font-size: 11px; color: var(--orange); white-space: nowrap; }
+.radius-row { display: flex; justify-content: space-between; align-items: center; }
+.radius-label { font-size: 12px; color: var(--muted); }
+.radius-value { font-family: 'Bebas Neue', sans-serif; font-size: 18px; color: var(--orange); }
+.slider { width: 100%; -webkit-appearance: none; height: 3px; background: var(--border); border-radius: 2px; outline: none; }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; background: var(--orange); border-radius: 50%; cursor: pointer; }
+.btn-search {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px; background: var(--orange); color: #fff; border: none;
+  border-radius: 8px; font-family: 'DM Sans', sans-serif; font-size: 13px;
+  font-weight: 600; cursor: pointer; transition: all .15s; width: 100%;
+}
+.btn-search:hover { background: #ff7a2e; }
+.btn-search:disabled { opacity: .7; cursor: not-allowed; }
+.btn-add {
+  padding: 9px; background: transparent; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 8px;
+  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s; width: 100%;
+}
+.btn-add:hover { border-color: var(--orange); color: var(--orange); }
+
+.events-list { flex: 1; overflow-y: auto; padding: 14px; }
+.events-list::-webkit-scrollbar { width: 4px; }
+.events-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.section-title { font-size: 11px; font-weight: 600; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+
+.event-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px; margin-bottom: 9px; cursor: pointer;
+  transition: all .18s; position: relative; overflow: hidden;
+}
+.event-card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+  width: 3px; background: var(--orange); opacity: 0; transition: opacity .18s;
+}
+.event-card:hover, .event-card.active { border-color: var(--orange); transform: translateX(3px); }
+.event-card:hover::before, .event-card.active::before { opacity: 1; }
+.event-type {
+  display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10px;
+  font-weight: 600; letter-spacing: .5px; background: rgba(255,92,0,.15);
+  color: var(--orange); text-transform: uppercase; margin-bottom: 4px;
+}
+.event-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.event-name { font-weight: 600; font-size: 13px; flex: 1; margin-right: 8px; line-height: 1.3; }
+.event-dist { font-family: 'Bebas Neue', sans-serif; font-size: 15px; color: var(--orange); white-space: nowrap; }
+.event-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; font-size: 11px; color: var(--muted); }
+.event-desc { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+.btn-delete {
+  margin-top: 8px; padding: 5px 12px; background: rgba(255,80,80,.1);
+  color: #ff6b6b; border: 1px solid rgba(255,80,80,.3); border-radius: 6px;
+  font-size: 12px; cursor: pointer; font-family: 'DM Sans', sans-serif;
+}
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 30px 20px; color: var(--muted); font-size: 13px; text-align: center; }
+.empty-icon { font-size: 36px; }
+
+/* MAP */
+#map { flex: 1; }
+.leaflet-container { background: #0d0d0d; }
+
+/* MODAL */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0,0,0,.75);
+  backdrop-filter: blur(4px); z-index: 1000; display: none;
+  align-items: center; justify-content: center;
+}
+.modal-backdrop.open { display: flex; }
+.modal {
+  background: var(--surf); border: 1px solid var(--border);
+  border-radius: 14px; padding: 28px; width: 460px; max-width: 95vw; max-height: 90vh; overflow-y: auto;
+}
+.modal-title { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 2px; margin-bottom: 20px; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+.modal-actions .btn-ghost { flex: 0; }
+.modal-actions .btn-primary { flex: 1; width: auto; }
+
+/* SPINNER */
+.spinner {
+  width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.3);
+  border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* TOAST */
+#toast {
+  position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
+  background: var(--surf); border: 1px solid var(--orange); color: var(--text);
+  padding: 11px 22px; border-radius: 10px; font-size: 13px; z-index: 2000;
+  box-shadow: 0 8px 30px rgba(0,0,0,.5); display: none; white-space: nowrap;
+}
+
+/* MOBILE */
+@media (max-width: 700px) {
+  .main { flex-direction: column; }
+  .sidebar { width: 100%; min-width: unset; height: 45vh; }
+  #map { height: 55vh; }
+  .user-email { display: none; }
+}
+```
+
+  </style>
+</head>
+<body>
+
+<!-- PAGE AUTH -->
+
+<div id="auth-page">
+  <div class="auth-card">
+    <div class="logo"><div class="logo-dot"></div>CAR MEET RADAR</div>
+    <p class="auth-sub">Connecte-toi pour trouver les rassemblements près de toi</p>
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="setMode('login')">Connexion</button>
+      <button class="auth-tab" onclick="setMode('signup')">Inscription</button>
+    </div>
+    <div class="field"><label>Email</label><input type="email" id="auth-email" placeholder="ton@email.com" /></div>
+    <div class="field"><label>Mot de passe</label><input type="password" id="auth-password" placeholder="••••••••" /></div>
+    <div id="auth-error" class="msg-error" style="display:none"></div>
+    <div id="auth-success" class="msg-success" style="display:none"></div>
+    <button class="btn-primary" id="auth-btn" onclick="handleAuth()">Se connecter</button>
+  </div>
+</div>
+
+<!-- PAGE APP -->
+
+<div id="app-page">
+  <header>
+    <div class="header-logo"><div class="logo-dot"></div>CAR MEET RADAR</div>
+    <div class="header-right">
+      <span class="user-email" id="user-email"></span>
+      <button class="btn-ghost" onclick="handleLogout()">Déconnexion</button>
+    </div>
+  </header>
+  <div class="main">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="loc-bar" onclick="handleLocate()">
+          <span>📍</span>
+          <span class="loc-text" id="loc-label">Paris (par défaut)</span>
+          <span class="loc-change">Changer</span>
+        </div>
+        <div class="radius-row">
+          <span class="radius-label">Rayon de recherche</span>
+          <span class="radius-value" id="radius-display">50 KM</span>
+        </div>
+        <input type="range" class="slider" min="5" max="200" step="5" value="50" id="radius-slider" oninput="updateRadius(this.value)" />
+        <button class="btn-search" id="search-btn" onclick="handleSearch()">🔍 Rechercher avec l'IA</button>
+        <button class="btn-add" onclick="openAddModal()">+ Ajouter un rassemblement</button>
+      </div>
+      <div class="events-list">
+        <div class="section-title" id="events-count">0 rassemblements</div>
+        <div id="events-container">
+          <div class="empty-state">
+            <div class="empty-icon">🚗</div>
+            <div>Lance une recherche IA pour trouver des rassemblements !</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <div id="map"></div>
+  </div>
+</div>
+
+<!-- MODAL AJOUT -->
+
+<div class="modal-backdrop" id="add-modal">
+  <div class="modal">
+    <div class="modal-title"><span style="color:var(--orange)">+</span> Ajouter un rassemblement</div>
+    <div class="field"><label>Nom *</label><input type="text" id="f-name" placeholder="Ex: Car Meet Lyon Centre" /></div>
+    <div class="field">
+      <label>Type</label>
+      <select id="f-type">
+        <option>Tout type</option><option>Tuning</option><option>Classique</option>
+        <option>Circuit</option><option>Supercar</option><option>JDM</option>
+        <option>American Muscle</option><option>Off-road</option><option>Autre</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Date *</label><input type="date" id="f-date" /></div>
+      <div class="field"><label>Heure</label><input type="time" id="f-time" /></div>
+    </div>
+    <div class="field"><label>Lieu *</label><input type="text" id="f-location" placeholder="Ex: Paris, 75001" /></div>
+    <div class="form-row">
+      <div class="field"><label>Latitude</label><input type="number" id="f-lat" placeholder="48.866" step="any" /></div>
+      <div class="field"><label>Longitude</label><input type="number" id="f-lng" placeholder="2.333" step="any" /></div>
+    </div>
+    <div class="field"><label>Description</label><textarea id="f-desc" placeholder="Infos, thème, règles..."></textarea></div>
+    <div id="add-error" class="msg-error" style="display:none"></div>
+    <div class="modal-actions">
+      <button class="btn-ghost" onclick="closeAddModal()">Annuler</button>
+      <button class="btn-primary" onclick="handleAddEvent()">Ajouter</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  // ---- CONFIG ----
+  const SUPABASE_URL = 'https://iyypcscjfavrcptuenya.supabase.co'
+  const SUPABASE_KEY = 'sb_publishable_gkSxIjM3qbUDuOXQxUTqiA_1WSOaCJf'
+  const ANTHROPIC_KEY = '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'
+
+  const { createClient } = supabase
+  const sb = createClient(SUPABASE_URL, SUPABASE_KEY)
+
+  let currentUser = null
+  let userPos = { lat: 48.866, lng: 2.333 }
+  let radius = 50
+  let allEvents = []
+  let map = null
+  let markers = []
+  let userMarker = null
+  let radiusCircle = null
+  let authMode = 'login'
+
+  // ---- INIT ----
+  window.addEventListener('load', async () => {
+    const { data: { session } } = await sb.auth.getSession()
+    if (session?.user) showApp(session.user)
+    else showAuth()
+  })
+
+  // ---- AUTH ----
+  function showAuth() {
+    document.getElementById('auth-page').style.display = 'flex'
+    document.getElementById('app-page').style.display = 'none'
+  }
+
+  function showApp(user) {
+    currentUser = user
+    document.getElementById('auth-page').style.display = 'none'
+    document.getElementById('app-page').style.display = 'flex'
+    document.getElementById('user-email').textContent = user.email
+    initMap()
+    loadEvents()
+  }
+
+  function setMode(mode) {
+    authMode = mode
+    document.querySelectorAll('.auth-tab').forEach((t, i) => {
+      t.classList.toggle('active', (mode === 'login' && i === 0) || (mode === 'signup' && i === 1))
+    })
+    document.getElementById('auth-btn').textContent = mode === 'login' ? 'Se connecter' : "S'inscrire"
+    document.getElementById('auth-error').style.display = 'none'
+    document.getElementById('auth-success').style.display = 'none'
+  }
+
+  async function handleAuth() {
+    const email = document.getElementById('auth-email').value.trim()
+    const password = document.getElementById('auth-password').value
+    const errEl = document.getElementById('auth-error')
+    const sucEl = document.getElementById('auth-success')
+    errEl.style.display = 'none'; sucEl.style.display = 'none'
+
+    if (!email || !password) { errEl.textContent = 'Remplis tous les champs.'; errEl.style.display = 'block'; return }
+    if (password.length < 6) { errEl.textContent = 'Mot de passe : 6 caractères minimum.'; errEl.style.display = 'block'; return }
+
+    document.getElementById('auth-btn').disabled = true
+    document.getElementById('auth-btn').textContent = 'Chargement...'
+
+    if (authMode === 'signup') {
+      const { error } = await sb.auth.signUp({ email, password })
+      if (error) { errEl.textContent = error.message; errEl.style.display = 'block' }
+      else { sucEl.textContent = '✅ Compte créé ! Vérifie ton email.'; sucEl.style.display = 'block' }
+    } else {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password })
+      if (error) { errEl.textContent = 'Email ou mot de passe incorrect.'; errEl.style.display = 'block' }
+      else showApp(data.user)
+    }
+    document.getElementById('auth-btn').disabled = false
+    document.getElementById('auth-btn').textContent = authMode === 'login' ? 'Se connecter' : "S'inscrire"
+  }
+
+  async function handleLogout() {
+    await sb.auth.signOut()
+    currentUser = null
+    showAuth()
+  }
+
+  // ---- MAP ----
+  function initMap() {
+    if (map) return
+    map = L.map('map').setView([userPos.lat, userPos.lng], 11)
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(map)
+    updateUserMarker()
+  }
+
+  function updateUserMarker() {
+    if (!map) return
+    const blueIcon = L.icon({
+      iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
+      shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+      iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+    })
+    if (userMarker) map.removeLayer(userMarker)
+    if (radiusCircle) map.removeLayer(radiusCircle)
+    userMarker = L.marker([userPos.lat, userPos.lng], { icon: blueIcon })
+      .addTo(map).bindPopup('<strong>📍 Votre position</strong>')
+    radiusCircle = L.circle([userPos.lat, userPos.lng], {
+      radius: radius * 1000, color: '#3b82f6',
+      fillColor: '#3b82f6', fillOpacity: 0.05, weight: 1.5, dashArray: '6'
+    }).addTo(map)
+    map.setView([userPos.lat, userPos.lng], 11)
+  }
+
+  function renderMarkers(events) {
+    markers.forEach(m => map.removeLayer(m))
+    markers = []
+    const orangeIcon = L.icon({
+      iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-orange.png',
+      shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
+      iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+    })
+    events.forEach(ev => {
+      const m = L.marker([ev.lat, ev.lng], { icon: orangeIcon }).addTo(map)
+      m.bindPopup(`
+        <div style="font-family:'DM Sans',sans-serif;min-width:180px">
+          <div style="font-weight:700;font-size:14px;margin-bottom:4px">${ev.name}</div>
+          <div style="font-size:12px;color:#666">📅 ${ev.date}${ev.time ? ' à ' + ev.time : ''}</div>
+          <div style="font-size:12px;color:#666">📍 ${ev.location}</div>
+          <div style="font-size:12px;color:#666">🚗 ${ev.distance?.toFixed(1)} km</div>
+          ${ev.description ? `<div style="font-size:12px;margin-top:6px">${ev.description}</div>` : ''}
+        </div>`)
+      markers.push(m)
+    })
+  }
+
+  // ---- LOCALISATION ----
+  function handleLocate() {
+    if (!navigator.geolocation) { showToast('❌ Géolocalisation non supportée'); return }
+    document.getElementById('loc-label').textContent = 'Localisation...'
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        document.getElementById('loc-label').textContent = `${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`
+        updateUserMarker()
+        showToast('📍 Position détectée !')
+      },
+      () => {
+        document.getElementById('loc-label').textContent = 'Paris (par défaut)'
+        showToast('❌ Permission refusée')
+      }
+    )
+  }
+
+  // ---- RAYON ----
+  function updateRadius(val) {
+    radius = parseInt(val)
+    document.getElementById('radius-display').textContent = radius + ' KM'
+    if (radiusCircle) radiusCircle.setRadius(radius * 1000)
+    renderEvents()
+  }
+
+  // ---- DISTANCE ----
+  function haversine(lat1, lng1, lat2, lng2) {
+    const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLng = (lng2 - lng1) * Math.PI / 180
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  }
+
+  // ---- CHARGEMENT EVENTS ----
+  async function loadEvents() {
+    const { data, error } = await sb.from('events').select('*').order('date', { ascending: true })
+    if (!error && data) { allEvents = data; renderEvents() }
+  }
+
+  function renderEvents() {
+    const filtered = allEvents
+      .map(e => ({ ...e, distance: haversine(userPos.lat, userPos.lng, e.lat, e.lng) }))
+      .filter(e => e.distance <= radius)
+      .sort((a, b) => a.distance - b.distance)
+
+    document.getElementById('events-count').textContent =
+      `${filtered.length} rassemblement${filtered.length !== 1 ? 's' : ''}`
+
+    const container = document.getElementById('events-container')
+    if (filtered.length === 0) {
+      container.innerHTML = `<div class="empty-state"><div class="empty-icon">🚗</div><div>Aucun résultat dans ce rayon</div><div style="font-size:12px">Lance une recherche IA ou augmente le rayon</div></div>`
+      return
+    }
+
+    container.innerHTML = filtered.map(ev => `
+      <div class="event-card" onclick="toggleEvent('${ev.id}')" id="card-${ev.id}">
+        <div class="event-type">${ev.type || 'Général'}</div>
+        <div class="event-header">
+          <div class="event-name">${ev.name}</div>
+          <div class="event-dist">${ev.distance.toFixed(1)} km</div>
+        </div>
+        <div class="event-meta">
+          <span>📅 ${ev.date}</span>
+          ${ev.time ? `<span>🕐 ${ev.time}</span>` : ''}
+          <span>📍 ${ev.location}</span>
+        </div>
+        <div id="detail-${ev.id}" style="display:none">
+          ${ev.description ? `<p class="event-desc">${ev.description}</p>` : ''}
+          ${ev.user_id === currentUser?.id ? `<button class="btn-delete" onclick="handleDelete('${ev.id}', event)">🗑️ Supprimer</button>` : ''}
+        </div>
+      </div>`).join('')
+
+    renderMarkers(filtered)
+  }
+
+  function toggleEvent(id) {
+    const detail = document.getElementById('detail-' + id)
+    const card = document.getElementById('card-' + id)
+    const isOpen = detail.style.display !== 'none'
+    document.querySelectorAll('[id^="detail-"]').forEach(d => d.style.display = 'none')
+    document.querySelectorAll('.event-card').forEach(c => c.classList.remove('active'))
+    if (!isOpen) { detail.style.display = 'block'; card.classList.add('active') }
+  }
+
+  async function handleDelete(id, e) {
+    e.stopPropagation()
+    const { error } = await sb.from('events').delete().eq('id', id)
+    if (!error) { allEvents = allEvents.filter(ev => ev.id !== id); renderEvents(); showToast('🗑️ Supprimé') }
+    else showToast('❌ Erreur : ' + error.message)
+  }
+
+  // ---- RECHERCHE IA ----
+  async function handleSearch() {
+    const btn = document.getElementById('search-btn')
+    btn.disabled = true
+    btn.innerHTML = '<div class="spinner"></div> Recherche en cours...'
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: `Tu es un assistant spécialisé dans les rassemblements automobiles en France.
+Réponds UNIQUEMENT en JSON valide, sans markdown ni backticks.
+Format: {"events":[{"name":"...","type":"...","date":"YYYY-MM-DD","time":"HH:MM","location":"Ville, CP","lat":XX.XXX,"lng":X.XXX,"description":"...","attendees":XX}]}
+Génère 4 à 6 événements réalistes basés sur les communautés automobiles françaises (Car Meet France, Nuit des Tuners, etc.).
+Les coordonnées doivent être proches de ${userPos.lat.toFixed(3)}, ${userPos.lng.toFixed(3)} dans un rayon de ${radius}km.
+Les dates doivent être en 2026, à venir.`,
+          messages: [{ role: 'user', content: `Trouve des rassemblements automobiles dans ${radius}km autour de ${document.getElementById('loc-label').textContent}. Retourne 4-6 événements en JSON.` }]
+        })
+      })
+
+      const data = await response.json()
+      const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n')
+      const match = text.replace(/```json|```/g, '').trim().match(/\{[\s\S]*\}/)
+
+      if (match) {
+        const parsed = JSON.parse(match[0])
+        if (parsed.events?.length) {
+          const toInsert = parsed.events.map(e => ({
+            name: e.name, type: e.type, date: e.date, time: e.time,
+            location: e.location, description: e.description,
+            lat: e.lat || userPos.lat + (Math.random() - .5) * .4,
+            lng: e.lng || userPos.lng + (Math.random() - .5) * .4,
+            attendees: e.attendees || 0, user_id: currentUser.id
+          }))
+          const { error } = await sb.from('events').insert(toInsert)
+          if (!error) { await loadEvents(); showToast(`✅ ${toInsert.length} rassemblements trouvés !`) }
+          else showToast('⚠️ Erreur sauvegarde : ' + error.message)
+        }
+      }
+    } catch (err) {
+      console.error(err)
+      showToast('❌ Vérifie ta clé Anthropic dans le fichier')
+    }
+
+    btn.disabled = false
+    btn.innerHTML = '🔍 Rechercher avec l\'IA'
+  }
+
+  // ---- AJOUT EVENT ----
+  function openAddModal() { document.getElementById('add-modal').classList.add('open') }
+  function closeAddModal() {
+    document.getElementById('add-modal').classList.remove('open')
+    document.getElementById('add-error').style.display = 'none'
+    ;['f-name','f-date','f-time','f-location','f-lat','f-lng','f-desc'].forEach(id => document.getElementById(id).value = '')
+    document.getElementById('f-type').selectedIndex = 0
+  }
+
+  async function handleAddEvent() {
+    const name = document.getElementById('f-name').value.trim()
+    const date = document.getElementById('f-date').value
+    const location = document.getElementById('f-location').value.trim()
+    const errEl = document.getElementById('add-error')
+
+    if (!name || !date || !location) {
+      errEl.textContent = '⚠️ Remplis les champs obligatoires (nom, date, lieu)'
+      errEl.style.display = 'block'; return
+    }
+
+    const newEv = {
+      name, date, location,
+      type: document.getElementById('f-type').value,
+      time: document.getElementById('f-time').value,
+      description: document.getElementById('f-desc').value,
+      lat: parseFloat(document.getElementById('f-lat').value) || userPos.lat + (Math.random() - .5) * .2,
+      lng: parseFloat(document.getElementById('f-lng').value) || userPos.lng + (Math.random() - .5) * .2,
+      attendees: 0, user_id: currentUser.id
+    }
+
+    const { error } = await sb.from('events').insert([newEv])
+    if (!error) { await loadEvents(); closeAddModal(); showToast('🎉 Rassemblement ajouté !') }
+    else { errEl.textContent = '❌ Erreur : ' + error.message; errEl.style.display = 'block' }
+  }
+
+  // ---- TOAST ----
+  function showToast(msg) {
+    const t = document.getElementById('toast')
+    t.textContent = msg; t.style.display = 'block'
+    setTimeout(() => t.style.display = 'none', 3500)
+  }
+</script>
+
+</body>
+</html>
